@@ -33,6 +33,7 @@ sub initReferences()
         m.top.findNode("playPauseButton")
         m.top.findNode("restartButton")
         m.top.findNode("tintButton")
+        m.top.findNode("stopButton")
         m.top.findNode("chaptersButton")
     ]
 end sub
@@ -191,8 +192,8 @@ end sub
 ' getButtonCount
 '-------------------------------------------------------------------------------
 function getButtonCount() as integer
-    if m.top.showChapters = true then return 4
-    return 3
+    if m.top.showChapters = true then return 5
+    return 4
 end function
 
 '-------------------------------------------------------------------------------
@@ -408,13 +409,13 @@ end sub
 ' updateChaptersVisibility
 '-------------------------------------------------------------------------------
 sub updateChaptersVisibility()
-    chaptersButton = getButtonAtIndex(3)
+    chaptersButton = getButtonAtIndex(4)
     if chaptersButton <> invalid then
         chaptersButton.visible = (m.top.showChapters = true)
         if m.top.showChapters <> true then chaptersButton.hasFocusVisual = false
     end if
 
-    if m.top.showChapters <> true and m.top.focusedIndex > 2 then m.top.focusedIndex = 2
+    if m.top.showChapters <> true and m.top.focusedIndex > 3 then m.top.focusedIndex = 3
     updateFocusVisuals()
 end sub
 
@@ -527,7 +528,8 @@ function getActionForIndex(index as integer) as string
     if index = 0 then return "playPause"
     if index = 1 then return "restart"
     if index = 2 then return "tint"
-    if index = 3 and m.top.showChapters = true then return "chapters"
+    if index = 3 then return "stop"
+    if index = 4 and m.top.showChapters = true then return "chapters"
     return ""
 end function
 

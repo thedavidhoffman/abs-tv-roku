@@ -34,6 +34,7 @@ sub initReferences()
     m.login = m.top.findNode("login")
     m.overlayHost = m.top.findNode("overlayHost")
     m.player = m.top.findNode("player")
+    m.miniPlayer = m.top.findNode("miniPlayer")
     m.search = m.top.findNode("search")
     m.seriesPage = m.top.findNode("seriesPage")
     m.statusLabel = m.top.findNode("statusLabel")
@@ -114,6 +115,8 @@ sub initHandlers()
 
     m.player.observeField("closeRequested", "playbackHandlePlayerCloseRequested")
     m.player.observeField("errorResponse", "playbackHandlePlayerError")
+    m.player.observeField("minimizeRequested", "playbackHandlePlayerMinimizeRequested")
+    m.player.observeField("miniState", "playbackHandleMiniStateChanged")
 
     m.search.observeField("querySelected", "searchHandleQuerySelected")
 
@@ -205,6 +208,7 @@ end sub
 ' authHandleExpiredSession
 '-------------------------------------------------------------------------------
 sub authHandleExpiredSession(message as string)
+    playbackStopForAuthChange()
     m.authController.callFunc("clearSavedSession")
     if m.session <> invalid then m.session.token = ""
     m.login.passwordValue = ""
@@ -229,6 +233,7 @@ end function
 ' authHandleLogoutPressed
 '-------------------------------------------------------------------------------
 sub authHandleLogoutPressed()
+    playbackStopForAuthChange()
     request = {
         server: ""
         token: ""
@@ -900,8 +905,16 @@ sub playbackPlayItem(selectedItem as dynamic)
     if selectedItem = invalid or selectedItem.id = invalid then return
     if m.session = invalid then return
 
+    miniState = m.player.miniState
+    isFinished = (miniState <> invalid and miniState.status = "Finished")
+    if m.player.active = true and m.playbackItemId = selectedItem.id and isFinished <> true then
+        playbackExpandPlayer()
+        return
+    end if
+
     coverUrl = Cover.BuildUrl(m.session.server, m.session.token, selectedItem.id, 400)
     m.authenticatedContent.visible = false
+    m.miniPlayer.visible = false
     m.player.visible = true
     m.player.setFocus(true)
     m.playbackItemId = selectedItem.id
@@ -922,6 +935,8 @@ end sub
 sub playbackHandlePlayerCloseRequested()
 
     m.player.visible = false
+    m.miniPlayer.visible = false
+    if m.session = invalid or m.session.token = invalid or m.session.token = "" then return
     m.authenticatedContent.visible = true
     reloadHomeShelvesAfterPlayback()
     playbackRefreshMediaProgress()
@@ -1060,7 +1075,8 @@ end function
 sub playbackHandlePlayerError()
     response = m.player.errorResponse
     if response <> invalid and response.authExpired = true then
-        playbackHandlePlayerCloseRequested()
+        m.player.visible = false
+        m.miniPlayer.visible = false
     end if
 
     handleComponentError(response)
@@ -1170,6 +1186,8 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return false
     end if
 
+    if playbackHandleMiniPlayerKey(key) then return true
+
     if isHomeStatusVisible() and (key = "up" or key = "back") then
         focusHeader()
         return true
@@ -1216,3 +1234,79 @@ function isLibraryStatusVisible() as boolean
 
     return Format.SafeString(m.library.statusMessage, "") <> ""
 end function
+
+'===============================================================================
+' Mini Player
+'===============================================================================
+
+'-------------------------------------------------------------------------------
+' playbackHandlePlayerMinimizeRequested
+'-------------------------------------------------------------------------------
+sub playbackHandlePlayerMinimizeRequested()
+    m.player.visible = false
+    m.authenticatedContent.visible = true
+    m.miniPlayer.visible = true
+    playbackRestoreFocusAfterPlayer()
+end sub
+
+'-------------------------------------------------------------------------------
+' playbackRestoreFocusAfterPlayer
+'-------------------------------------------------------------------------------
+sub playbackRestoreFocusAfterPlayer()
+    if m.playerReturnTarget = "home" and m.homePage <> invalid and m.homePage.visible then
+        focusHomePage()
+    else if m.playerReturnTarget = "series" and m.seriesPage <> invalid and m.seriesPage.visible then
+        focusSeriesPage()
+    else if m.library <> invalid and m.library.visible then
+        focusLibraryList()
+    else
+        focusHeader()
+    end if
+end sub
+
+'-------------------------------------------------------------------------------
+' playbackHandleMiniStateChanged
+'-------------------------------------------------------------------------------
+sub playbackHandleMiniStateChanged()
+    state = m.player.miniState
+    if state = invalid then return
+    m.miniPlayer.state = state
+end sub
+
+'-------------------------------------------------------------------------------
+' playbackExpandPlayer
+'-------------------------------------------------------------------------------
+sub playbackExpandPlayer()
+    m.miniPlayer.visible = false
+    m.authenticatedContent.visible = false
+    m.player.visible = true
+    m.player.callFunc("showFull")
+    m.player.setFocus(true)
+end sub
+
+'-------------------------------------------------------------------------------
+' playbackHandleMiniPlayerKey
+'-------------------------------------------------------------------------------
+function playbackHandleMiniPlayerKey(key as string) as boolean
+    if m.miniPlayer = invalid or m.miniPlayer.visible <> true then return false
+    if m.player.active <> true then return false
+
+    if key = "replay" then
+        playbackExpandPlayer()
+        return true
+    else if key = "play" then
+        m.player.callFunc("togglePlayPause")
+        return true
+    end if
+
+    return false
+end function
+
+'-------------------------------------------------------------------------------
+' playbackStopForAuthChange
+'-------------------------------------------------------------------------------
+sub playbackStopForAuthChange()
+    if m.player = invalid then return
+    if m.player.active = true then m.player.callFunc("stopPlayback")
+    m.miniPlayer.visible = false
+end sub

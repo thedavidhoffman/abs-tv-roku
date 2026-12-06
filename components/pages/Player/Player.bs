@@ -160,6 +160,8 @@ end sub
 '-------------------------------------------------------------------------------
 sub initLifecycleValues()
     m.isClosing = false
+    m.miniPositionSeconds = 0
+    m.isMinimized = false
     m.screensaverVisible = false
     m.focusRestore = {
         area: "controls"
@@ -201,11 +203,15 @@ sub onPlayRequestChanged()
 
     logPlayer("play request title=" + Format.SafeString(request.title) + " itemId=" + Format.SafeString(request.itemId) + " startPosition=" + Format.SafeString(request.startPositionSeconds))
 
+    closePreviousSessionInBackground()
+
     m.isClosing = false
     m.playbackState.complete = false
     if m.timerRefs.closeTimer <> invalid then m.timerRefs.closeTimer.control = "stop"
     resetMediaNodeForNewPlayback()
 
+    m.top.active = false
+    m.isMinimized = false
     m.playbackContext.server = request.server
     m.playbackContext.token = request.token
     resetPlaybackSessionState()
@@ -579,6 +585,7 @@ sub handleStartPlaybackResponse(response as dynamic)
 
     m.playbackContext.session = response.playbackSession
     m.playbackContext.sessionId = response.playbackSessionId
+    m.top.active = true
     m.recovery.isHlsTranscode = response.isHlsTranscode = true
     m.timeline.currentTimeSeconds = getStartPlaybackCurrentTime()
     if m.recovery.isHlsTranscode = true then logPlayer("HLS stream global start offset=0")
@@ -1204,6 +1211,9 @@ sub finalizeClosePlayer()
     m.timeline.currentTimeSeconds = 0
     resetProgress()
     updateChaptersButtonVisibility()
+    m.top.active = false
+    m.isMinimized = false
+    m.top.miniState = {}
     m.top.closeRequested = true
 end sub
 
@@ -1307,7 +1317,11 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
 
     if key = "back" then
-        closePlayer()
+        if m.top.active = true and m.isClosing <> true and m.playbackState.complete <> true then
+            minimizePlayer()
+        else
+            closePlayer()
+        end if
         return true
     end if
 
@@ -1398,7 +1412,7 @@ function getPlaybackButtonCount() as integer
     logPlayerVerbose("getPlaybackButtonCount")
 
     if m.playbackControls <> invalid then return m.playbackControls.callFunc("getButtonCount")
-    return 3
+    return 4
 end function
 
 '-------------------------------------------------------------------------------
@@ -1507,6 +1521,8 @@ sub activatePlaybackControlAction(action as string)
         restartPlayback()
     else if action = "tint" then
         toggleNightModeTint()
+    else if action = "stop" then
+        closePlayer()
     else if action = "chapters" then
         openChapterList()
     end if
@@ -1580,7 +1596,7 @@ sub updateChaptersButtonVisibility()
     hasMultipleTracks = (m.playbackContent.chapterItems <> invalid and m.playbackContent.chapterItems.Count() > 1)
     if m.playbackControls <> invalid then m.playbackControls.showChapters = hasMultipleTracks
 
-    if hasMultipleTracks = false and getPlaybackControlFocusIndex() > 2 then updatePlaybackControlsFocus(2)
+    if hasMultipleTracks = false and getPlaybackControlFocusIndex() > 3 then updatePlaybackControlsFocus(3)
 end sub
 
 '-------------------------------------------------------------------------------
@@ -1795,6 +1811,7 @@ sub syncPlaybackControlsPlayingState()
     if m.playbackControls = invalid then return
 
     m.playbackControls.isPlaying = (m.playbackState.isPaused <> true and PlayerAudio_IsPlaying())
+    publishMiniState()
 end sub
 
 '-------------------------------------------------------------------------------
@@ -2008,6 +2025,8 @@ sub updateProgress(positionSeconds as integer, forceUpdate = false as boolean)
     if m.timeline.totalDurationSeconds > 0 and positionSeconds > m.timeline.totalDurationSeconds then positionSeconds = m.timeline.totalDurationSeconds
 
     if m.playbackControls <> invalid then m.playbackControls.positionSeconds = positionSeconds
+    m.miniPositionSeconds = positionSeconds
+    publishMiniState()
 end sub
 
 '-------------------------------------------------------------------------------
@@ -2057,3 +2076,127 @@ sub stopProgressTimer()
     m.playbackSync.lastProgressTickAtSeconds = 0
 end sub
 
+
+'-------------------------------------------------------------------------------
+' closePreviousSessionInBackground
+'-------------------------------------------------------------------------------
+sub closePreviousSessionInBackground()
+
+    if m.top.active <> true then return
+
+    accumulatePlaybackListeningTime()
+    request = buildPlaybackSessionRequest("closePlaybackSession")
+    if request = invalid then return
+
+    logPlayer("closing previous playback session before starting a new one")
+    ' a fresh task per close so quick book switches cannot overwrite an in-flight close
+    if m.previousCloseTasks = invalid then m.previousCloseTasks = []
+    remaining = []
+    for each task in m.previousCloseTasks
+        if task.state <> "stop" then remaining.Push(task)
+    end for
+    m.previousCloseTasks = remaining
+
+    closeTask = CreateObject("roSGNode", "PlaybackTask")
+    closeTask.request = request
+    m.previousCloseTasks.Push(closeTask)
+    closeTask.control = "run"
+end sub
+
+'-------------------------------------------------------------------------------
+' minimizePlayer
+'-------------------------------------------------------------------------------
+sub minimizePlayer()
+
+    logPlayer("minimize player")
+
+    stopScreensaverOverlay()
+    closeChapterList()
+    hideNightModeTint()
+    m.isMinimized = true
+    publishMiniState()
+    m.top.minimizeRequested = true
+end sub
+
+'-------------------------------------------------------------------------------
+' showFull
+'-------------------------------------------------------------------------------
+sub showFull()
+
+    logPlayer("show full player")
+
+    m.isMinimized = false
+    if m.top.playRequest <> invalid and m.playbackState.complete <> true then startScreensaverOverlay(m.top.playRequest)
+    updateProgress(getPlaybackCurrentTimeSeconds(), true)
+    focusPlaybackButton(0)
+end sub
+
+'-------------------------------------------------------------------------------
+' stopPlayback
+'-------------------------------------------------------------------------------
+sub stopPlayback()
+    if m.top.active <> true then return
+    closePlayer()
+end sub
+
+'-------------------------------------------------------------------------------
+' togglePlayPause
+'-------------------------------------------------------------------------------
+sub togglePlayPause()
+    if m.top.active <> true then return
+    handlePlayPauseRequested()
+end sub
+
+'-------------------------------------------------------------------------------
+' publishMiniState
+'-------------------------------------------------------------------------------
+sub publishMiniState()
+
+    if m.top.active <> true then return
+    if m.isMinimized <> true then return
+    if m.isClosing = true then return
+
+    request = m.top.playRequest
+    if request = invalid then return
+
+    isPlaying = (m.playbackState.isPaused <> true and PlayerAudio_IsPlaying())
+    status = "Paused"
+    if isPlaying then
+        status = "Playing"
+    else if m.playbackState.complete = true then
+        status = "Finished"
+    else if m.playbackState.isPaused <> true then
+        status = "Buffering..."
+    end if
+
+    m.top.miniState = {
+        title: Format.SafeString(request.title, "Audiobook")
+        coverUrl: Format.SafeString(request.coverUrl, "pkg:/images/placeholder-cover.png")
+        positionSeconds: m.miniPositionSeconds
+        durationSeconds: m.timeline.totalDurationSeconds
+        isPlaying: isPlaying
+        status: status
+    }
+end sub
+
+'-------------------------------------------------------------------------------
+' buildFinalSyncRequest
+'-------------------------------------------------------------------------------
+' Used by main.bs when the app is exiting (Home pressed or exit confirmed) so a
+' last progress update + session close can be sent synchronously.
+function buildFinalSyncRequest() as dynamic
+
+    if m.top.active <> true then return invalid
+    if m.isClosing = true then return invalid
+    if hasPlaybackSessionRequestContext() <> true then return invalid
+
+    accumulatePlaybackListeningTime()
+    return {
+        server: m.playbackContext.server
+        token: m.playbackContext.token
+        sessionId: m.playbackContext.sessionId
+        currentTime: getPlaybackCurrentTimeSeconds()
+        timeListened: getPlaybackTimeListenedSeconds()
+        duration: getPlaybackDurationSeconds()
+    }
+end function

@@ -1,0 +1,59 @@
+import "pkg:/source/Format.bs"
+import "pkg:/source/Number.bs"
+
+'-------------------------------------------------------------------------------
+' init
+'-------------------------------------------------------------------------------
+sub init()
+    m.cover = m.top.findNode("cover")
+    m.title = m.top.findNode("title")
+    m.status = m.top.findNode("status")
+    m.time = m.top.findNode("time")
+    m.progressFill = m.top.findNode("progressFill")
+    m.lastCoverUrl = ""
+end sub
+
+'-------------------------------------------------------------------------------
+' onStateChanged
+'-------------------------------------------------------------------------------
+sub onStateChanged()
+    state = m.top.state
+    if state = invalid then return
+
+    m.title.text = Format.SafeString(state.title, "")
+    m.status.text = Format.SafeString(state.status, "")
+
+    coverUrl = Format.SafeString(state.coverUrl, "")
+    if coverUrl <> m.lastCoverUrl then
+        m.lastCoverUrl = coverUrl
+        m.cover.uri = coverUrl
+    end if
+
+    position = Number.ToInteger(state.positionSeconds)
+    duration = Number.ToInteger(state.durationSeconds)
+    m.time.text = formatClock(position) + " / " + formatClock(duration)
+
+    fraction = 0.0
+    if duration > 0 then fraction = position / duration
+    if fraction < 0 then fraction = 0
+    if fraction > 1 then fraction = 1
+    m.progressFill.width = int(1920 * fraction)
+end sub
+
+'-------------------------------------------------------------------------------
+' formatClock
+'-------------------------------------------------------------------------------
+function formatClock(totalSeconds as integer) as string
+    if totalSeconds < 0 then totalSeconds = 0
+    hours = totalSeconds \ 3600
+    minutes = (totalSeconds mod 3600) \ 60
+    seconds = totalSeconds mod 60
+    text = ""
+    if hours > 0 then text = hours.ToStr() + ":"
+    if hours > 0 and minutes < 10 then
+        text = text + "0"
+    end if
+    text = text + minutes.ToStr() + ":"
+    if seconds < 10 then text = text + "0"
+    return text + seconds.ToStr()
+end function

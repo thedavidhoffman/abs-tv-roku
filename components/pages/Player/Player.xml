@@ -5,6 +5,13 @@
     <field id="displaySettings" type="assocarray" onChange="onDisplaySettingsChanged" />
     <field id="closeRequested" type="boolean" alwaysNotify="true" />
     <field id="errorResponse" type="assocarray" />
+    <field id="active" type="boolean" value="false" />
+    <field id="miniState" type="assocarray" />
+    <field id="minimizeRequested" type="boolean" alwaysNotify="true" />
+    <function name="stopPlayback" />
+    <function name="togglePlayPause" />
+    <function name="showFull" />
+    <function name="buildFinalSyncRequest" />
   </interface>
   <children>
 

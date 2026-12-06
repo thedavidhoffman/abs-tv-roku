@@ -1,3 +1,6 @@
+import "pkg:/source/HttpClient.bs"
+import "pkg:/source/Json.bs"
+
 sub Main()
     screen = CreateObject("roSGScreen")
     port = CreateObject("roMessagePort")
@@ -28,12 +31,16 @@ sub Main()
     while true
         msg = wait(100, port)
         if scene.closeRequested = true then
+            sendFinalPlaybackSync(scene)
             screen.Close()
             return
         end if
 
         if type(msg) = "roSGScreenEvent" then
-            if msg.isScreenClosed() then return
+            if msg.isScreenClosed() then
+                sendFinalPlaybackSync(scene)
+                return
+            end if
         else if type(msg) = "roAppMemoryNotificationEvent" then
             info = msg.GetInfo()
             if info <> invalid then
@@ -46,4 +53,29 @@ sub Main()
             end if
         end if
     end while
+end sub
+
+'-------------------------------------------------------------------------------
+' sendFinalPlaybackSync
+'-------------------------------------------------------------------------------
+' Best effort: when the app exits (Home pressed or exit confirmed) while a book
+' is playing, send the last position and close the session. This runs
+' synchronously on the main thread because the task threads are torn down with
+' the app. Roku gives the channel very little time on Home, so the request uses
+' a short timeout.
+sub sendFinalPlaybackSync(scene as object)
+    if scene = invalid then return
+
+    player = scene.findNode("player")
+    if player = invalid then return
+
+    request = player.callFunc("buildFinalSyncRequest")
+    if request = invalid then return
+
+    body = Json.Object([
+        Json.NumberPair("currentTime", request.currentTime)
+        Json.NumberPair("timeListened", request.timeListened)
+        Json.NumberPair("duration", request.duration)
+    ])
+    HttpClient.Request(request.server + "/api/session/" + request.sessionId.ToStr() + "/close", "POST", request.token, body, 3000)
 end sub

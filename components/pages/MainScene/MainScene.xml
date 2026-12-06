@@ -19,6 +19,8 @@
 
     </Group>
 
+    <MiniPlayer id="miniPlayer" visible="false" />
+
     <Search id="search" />
     <Player id="player" visible="false" />
     <OverlayHost id="overlayHost" />

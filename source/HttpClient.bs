@@ -7,7 +7,7 @@ namespace HttpClient
     '---------------------------------------------------------------------------
     ' HttpClient.Request
     '---------------------------------------------------------------------------
-    function Request(url as String, method as String, token as Dynamic, body as Dynamic) as Object
+    function Request(url as String, method as String, token as Dynamic, body as Dynamic, timeoutMs = 30000 as Integer) as Object
 
         log = new Logger("HttpClient.Request")
 
@@ -54,7 +54,7 @@ namespace HttpClient
             return { ok: false, status: 0, errorMessage: "Unable to start the request to the Audiobookshelf server." }
         end if
 
-        msg = wait(30000, port)
+        msg = wait(timeoutMs, port)
         if msg = invalid then
             transfer.AsyncCancel()
             return { ok: false, status: 0, errorMessage: "The Audiobookshelf server request timed out." }

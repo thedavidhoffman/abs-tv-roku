@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="MiniPlayer" extends="Group">
+  <interface>
+    <field id="state" type="assocarray" onChange="onStateChanged" />
+  </interface>
+  <children>
+    <RectanglePrimary id="bg" translation="[0,900]" width="1920" height="180" color="0x0F1A2AF2" />
+    <Rectangle id="progressTrack" translation="[0,900]" width="1920" height="6" color="0x2A3A52FF" />
+    <Rectangle id="progressFill" translation="[0,900]" width="0" height="6" color="0x4DA3FFFF" />
+    <Poster id="cover" translation="[80,920]" width="140" height="140" loadDisplayMode="scaleToFit" />
+    <LabelPrimary id="title" translation="[250,932]" width="1100" height="48" font="font:MediumBoldSystemFont" />
+    <LabelSecondary id="status" translation="[250,990]" width="1100" height="36" font="font:SmallSystemFont" color="0xB8C4D6FF" />
+    <LabelSecondary id="time" translation="[250,1026]" width="1100" height="36" font="font:SmallSystemFont" color="0xB8C4D6FF" />
+    <LabelSecondary id="hint" translation="[1300,980]" width="540" height="80" font="font:SmallSystemFont" color="0xB8C4D6FF" horizAlign="right" wrap="true" numLines="2" text="Press Instant Replay to open the player" />
+  </children>
+</component>
