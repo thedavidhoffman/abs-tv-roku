@@ -1,6 +1,6 @@
 import "pkg:/source/Array.bs"
+import "pkg:/source/AuthorizedClient.bs"
 import "pkg:/source/Format.bs"
-import "pkg:/source/HttpClient.bs"
 import "pkg:/source/Json.bs"
 import "pkg:/source/Logger.bs"
 import "pkg:/source/Number.bs"
@@ -83,7 +83,7 @@ function startPlayback(request as object) as object
     playbackUrl = server + "/api/items/" + itemId + "/play"
 
     ' make the playback request
-    playbackResult = HttpClient.Request(playbackUrl, "POST", token, body)
+    playbackResult = AuthorizedClient.Request(server, playbackUrl, "POST", token, body)
 
   ' request logging
     log.write("request...")
@@ -185,7 +185,7 @@ function closePlaybackSession(request as object) as object
 
     logPlaybackProgressRequest(log, sessionId, request)
 
-    result = HttpClient.Request(server + "/api/session/" + sessionId.ToStr() + "/close", "POST", token, body)
+    result = AuthorizedClient.Request(server, server + "/api/session/" + sessionId.ToStr() + "/close", "POST", token, body)
     result.action = "closePlaybackSession"
     logPlaybackSessionResponse(log, "close", sessionId, result)
 
@@ -212,7 +212,7 @@ function syncPlaybackSession(request as object) as object
 
     logPlaybackProgressRequest(log, sessionId, request)
 
-    result = HttpClient.Request(server + "/api/session/" + sessionId.ToStr() + "/sync", "POST", token, body)
+    result = AuthorizedClient.Request(server, server + "/api/session/" + sessionId.ToStr() + "/sync", "POST", token, body)
     result.action = "syncPlaybackSession"
     'logPlaybackSessionResponse(log, "sync", sessionId, result)
 

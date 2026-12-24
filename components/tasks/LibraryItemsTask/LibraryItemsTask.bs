@@ -1,4 +1,4 @@
-import "pkg:/source/HttpClient.bs"
+import "pkg:/source/AuthorizedClient.bs"
 import "pkg:/source/Logger.bs"
 import "pkg:/source/mappers/LibraryItemMapper.bs"
 
@@ -62,7 +62,7 @@ function fetchAllLibraryItems(request as object) as object
         libraryUrl = server + "/api/libraries/" + bookLibraryId + "/items?limit=" + limit.ToStr() + "&page=" + page.ToStr() + "&sort=media.metadata.title&desc=0&minified=0&collapseseries=" + collapseSeries
         log.write(libraryUrl)
 
-        libraryResult = HttpClient.Request(libraryUrl, "GET", token, invalid)
+        libraryResult = AuthorizedClient.Request(server, libraryUrl, "GET", token, invalid)
 
         if libraryResult.ok <> true then
             libraryResult.action = "loadLibrary"

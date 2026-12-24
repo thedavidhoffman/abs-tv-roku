@@ -1,4 +1,4 @@
-import "pkg:/source/HttpClient.bs"
+import "pkg:/source/AuthorizedClient.bs"
 import "pkg:/source/Logger.bs"
 
 ' Gets dynamically generated "shelves" for display on the home page. These
@@ -39,7 +39,7 @@ function fetchPersonalizedShelves(request as object) as object
     personalizedUrl = request.server + "/api/libraries/" + request.bookLibraryId + "/personalized"
     m.log.write(personalizedUrl)
 
-    result = HttpClient.Request(personalizedUrl, "GET", request.token, invalid)
+    result = AuthorizedClient.Request(request.server, personalizedUrl, "GET", request.token, invalid)
 
     if result.ok <> true then return result
 

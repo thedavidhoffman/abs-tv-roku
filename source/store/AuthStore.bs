@@ -9,8 +9,8 @@ namespace AuthStore
     ' section groups related values under an app-owned name, such as "ABSTV" here.
     ' Values written with Write() can be read across app launches with Read().
     ' Delete() removes saved values, and Flush() commits pending writes/deletes.
-    ' This app uses the registry to remember auth state: server, username, token,
-    ' and user id.
+    ' This app uses the registry to remember auth state: server, username, access
+    ' token, refresh token, and user id.
     '
     '---------------------------------------------------------------------------
     ' AuthStore.GetAuthStore
@@ -22,12 +22,32 @@ namespace AuthStore
     '---------------------------------------------------------------------------
     ' AuthStore.Save
     '---------------------------------------------------------------------------
-    sub Save(server as string, username as string, token as string, userId as dynamic)
+    sub Save(server as string, username as string, token as string, refreshToken as dynamic, userId as dynamic)
         registry = AuthStore.GetAuthStore()
         registry.Write("server", Format.NormalizeServerUrl(server))
         registry.Write("username", username)
         registry.Write("token", token)
+        if refreshToken <> invalid and refreshToken <> "" then
+            registry.Write("refreshToken", refreshToken)
+        else
+            registry.Delete("refreshToken")
+        end if
         if userId <> invalid then registry.Write("userId", userId)
+        registry.Flush()
+    end sub
+
+    '---------------------------------------------------------------------------
+    ' AuthStore.UpdateTokens
+    '
+    ' Saves a refreshed token pair, but only if the session it came from is still
+    ' the stored one. A refresh that finishes after a logout or a new sign-in must
+    ' not bring the old session back.
+    '---------------------------------------------------------------------------
+    sub UpdateTokens(previousRefreshToken as string, token as string, refreshToken as string)
+        registry = AuthStore.GetAuthStore()
+        if registry.Read("refreshToken") <> previousRefreshToken then return
+        registry.Write("token", token)
+        registry.Write("refreshToken", refreshToken)
         registry.Flush()
     end sub
 
@@ -40,6 +60,7 @@ namespace AuthStore
             server: registry.Read("server")
             username: registry.Read("username")
             token: registry.Read("token")
+            refreshToken: registry.Read("refreshToken")
             userId: registry.Read("userId")
         }
     end function
@@ -50,6 +71,7 @@ namespace AuthStore
     sub Clear(clearServer as boolean)
         registry = AuthStore.GetAuthStore()
         registry.Delete("token")
+        registry.Delete("refreshToken")
         registry.Delete("userId")
         if clearServer then
             registry.Delete("server")

@@ -69,6 +69,7 @@ sub onLogoutRequestChanged()
             action: "logout"
             server: request.server
             token: request.token
+            refreshToken: AuthStore.Load().refreshToken
         })
     end if
 
@@ -126,7 +127,12 @@ sub onAuthApiResponse()
     action = getAuthResponseAction(response)
     if response.ok <> true then
         handleAuthError(response, action)
-    else if action = "login" or action = "authorize" then
+    else if action = "login" then
+        ' save before loading libraries, because signed-in requests use the stored tokens
+        user = response.payload.user
+        AuthStore.Save(response.server, user.username, response.token, response.refreshToken, user.id)
+        loadLibrariesForSession(response)
+    else if action = "authorize" then
         loadLibrariesForSession(response)
     end if
 end sub
@@ -185,7 +191,7 @@ sub loadLibrariesForSession(response as object)
         return
     end if
 
-    token = getAuthenticatedResponseToken(response)
+    token = AuthStore.Load().token
     if token = invalid or token = "" then
         handleAuthError({ ok: false, errorMessage: "The server response did not include a token." }, getAuthResponseAction(response))
         return
@@ -201,16 +207,6 @@ sub loadLibrariesForSession(response as object)
 end sub
 
 '-------------------------------------------------------------------------------
-' getAuthenticatedResponseToken
-'-------------------------------------------------------------------------------
-function getAuthenticatedResponseToken(response as dynamic) as dynamic
-    if response = invalid then return invalid
-    if response.token <> invalid then return response.token
-    if response.payload <> invalid and response.payload.user <> invalid then return response.payload.user.token
-    return invalid
-end function
-
-'-------------------------------------------------------------------------------
 ' handleAuthError
 '-------------------------------------------------------------------------------
 sub handleAuthError(response as object, action as string)
@@ -219,8 +215,13 @@ sub handleAuthError(response as object, action as string)
 
     if m.isResumingSession = true then
         m.isResumingSession = false
-        clearSavedSession()
-        publishLoginRequired("Your saved session expired. Please sign in again.")
+        if response.authExpired = true then
+            clearSavedSession()
+            publishLoginRequired("Your saved session expired. Please sign in again.")
+        else
+            ' keep the saved session so the next launch can resume it
+            publishLoginRequired("Unable to resume your session: " + Format.SafeString(response.errorMessage, "Unknown error."))
+        end if
     else if response.authExpired = true then
         publishSessionExpired(response.errorMessage)
     else if action = "login" then
@@ -235,8 +236,7 @@ sub storeAuthenticatedSession(response as object)
 
     m.log.write("storeAuthenticatedSession")
 
-    m.savedSession = Session.BuildAuthenticatedSession(response)
-    Session.SaveAuthenticatedSession(m.savedSession)
+    m.savedSession = Session.BuildAuthenticatedSession(response, AuthStore.Load().token)
     m.top.savedSession = m.savedSession
     m.top.authenticatedSession = m.savedSession
 end sub

@@ -18,6 +18,10 @@ NOTE: this app currently does not support: podcasts, collections, or playlists.
 
 ![ABSTV player](.preview-images/abstv-player.jpg)
 
+## Server Compatibility
+
+ABSTV works with Audiobookshelf 3.x and 2.x servers. After a server is upgraded to 3.0 you may need to sign in to ABSTV again once, because 3.0 no longer accepts the older sign-in tokens.
+
 ## Installing
 
 ABSTV is available in the Roku channel store.

@@ -1,4 +1,4 @@
-import "pkg:/source/HttpClient.bs"
+import "pkg:/source/AuthorizedClient.bs"
 import "pkg:/source/Logger.bs"
 
 '-------------------------------------------------------------------------------
@@ -31,7 +31,7 @@ function fetchListeningStats(request as object) as object
     statsUrl = request.server + "/api/me/listening-stats"
     m.log.write(statsUrl)
 
-    result = HttpClient.Request(statsUrl, "GET", request.token, invalid)
+    result = AuthorizedClient.Request(request.server, statsUrl, "GET", request.token, invalid)
 
     if result.ok <> true then return result
 

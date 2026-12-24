@@ -7,7 +7,7 @@ namespace HttpClient
     '---------------------------------------------------------------------------
     ' HttpClient.Request
     '---------------------------------------------------------------------------
-    function Request(url as String, method as String, token as Dynamic, body as Dynamic) as Object
+    function Request(url as String, method as String, token as Dynamic, body as Dynamic, headers = invalid as Dynamic) as Object
 
         log = new Logger("HttpClient.Request")
 
@@ -39,6 +39,12 @@ namespace HttpClient
 
         if token <> invalid and token <> "" then
             transfer.AddHeader("Authorization", "Bearer " + token)
+        end if
+
+        if headers <> invalid then
+            for each name in headers
+                transfer.AddHeader(name, headers[name])
+            end for
         end if
 
         responseText = ""

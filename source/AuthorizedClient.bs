@@ -1,0 +1,86 @@
+import "pkg:/source/Format.bs"
+import "pkg:/source/HttpClient.bs"
+import "pkg:/source/Logger.bs"
+import "pkg:/source/store/AuthStore.bs"
+
+namespace AuthorizedClient
+
+    ' Signed-in requests to the Audiobookshelf server. Call from task threads only.
+    '
+    ' Access tokens are short-lived (1 hour by default), and refreshing one also
+    ' replaces the refresh token. AuthStore always holds the newest pair, so the
+    ' token a page passes in is only used when no session is stored for the server.
+
+    '---------------------------------------------------------------------------
+    ' AuthorizedClient.Request
+    '---------------------------------------------------------------------------
+    function Request(server as dynamic, url as string, method as string, token as dynamic, body as dynamic) as object
+
+        log = new Logger("AuthorizedClient.Request")
+
+        auth = AuthorizedClient.__LoadAuth(server, token)
+        result = HttpClient.Request(url, method, auth.token, body)
+        if result.authExpired <> true then return result
+
+        ' another task may have refreshed the session while this request was in flight
+        latest = AuthorizedClient.__LoadAuth(server, token)
+        if latest.token <> auth.token then
+            result = HttpClient.Request(url, method, latest.token, body)
+            if result.authExpired <> true then return result
+        end if
+
+        if latest.refreshToken = "" then return result
+
+        log.write("access token rejected, refreshing")
+        refreshResult = AuthorizedClient.__Refresh(server, latest.refreshToken)
+
+        if refreshResult.ok = true then
+            return HttpClient.Request(url, method, refreshResult.token, body)
+        end if
+
+        log.error("refresh failed, status = " + Format.SafeString(refreshResult.status, ""))
+
+        ' only a rejected refresh token ends the session, a timeout or server error does not
+        if refreshResult.status <> 401 then return refreshResult
+
+        current = AuthorizedClient.__LoadAuth(server, token)
+        if current.refreshToken <> "" and current.refreshToken <> latest.refreshToken then
+            return HttpClient.Request(url, method, current.token, body)
+        end if
+
+        return result
+
+    end function
+
+    '---------------------------------------------------------------------------
+    ' AuthorizedClient.__LoadAuth
+    '---------------------------------------------------------------------------
+    function __LoadAuth(server as dynamic, fallbackToken as dynamic) as object
+        stored = AuthStore.Load()
+        storedToken = Format.SafeString(stored.token, "")
+
+        if storedToken <> "" and Format.SafeString(stored.server, "") = Format.NormalizeServerUrl(Format.SafeString(server, "")) then
+            return { token: storedToken, refreshToken: Format.SafeString(stored.refreshToken, "") }
+        end if
+
+        return { token: Format.SafeString(fallbackToken, ""), refreshToken: "" }
+    end function
+
+    '---------------------------------------------------------------------------
+    ' AuthorizedClient.__Refresh
+    '---------------------------------------------------------------------------
+    function __Refresh(server as string, refreshToken as string) as object
+        result = HttpClient.Request(server + "/auth/refresh", "POST", invalid, "", { "x-refresh-token": refreshToken })
+        if result.ok <> true then return result
+
+        user = invalid
+        if result.data <> invalid then user = result.data.user
+        if user = invalid or user.accessToken = invalid or user.refreshToken = invalid then
+            return { ok: false, status: result.status, errorMessage: "The server did not return a renewed session." }
+        end if
+
+        AuthStore.UpdateTokens(refreshToken, user.accessToken, user.refreshToken)
+        return { ok: true, token: user.accessToken }
+    end function
+
+end namespace

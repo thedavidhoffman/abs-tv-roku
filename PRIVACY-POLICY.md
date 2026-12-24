@@ -8,7 +8,7 @@ ABSTV asks for your Audiobookshelf server URL, username, and password so it can 
 
 ## Data Stored On Your Roku Device
 
-ABSTV stores session information on your Roku device so you do not need to sign in every time you open the app. This includes your server URL, username, authentication token, and application  settings.
+ABSTV stores session information on your Roku device so you do not need to sign in every time you open the app. This includes your server URL, username, authentication tokens (an access token and a refresh token), and application settings.
 
 Your Audiobookshelf password is not stored after sign-in. If you log out, ABSTV clears the saved session information used by the app.
 

@@ -1,3 +1,5 @@
+import "pkg:/source/AuthorizedClient.bs"
+import "pkg:/source/Format.bs"
 import "pkg:/source/HttpClient.bs"
 import "pkg:/source/Json.bs"
 import "pkg:/source/Logger.bs"
@@ -49,12 +51,20 @@ function login(request as object) as object
 
     loginUrl = request.server + "/login"
     m.log.write(loginUrl)
-    result = HttpClient.Request(loginUrl, "POST", invalid, body)
+    result = HttpClient.Request(loginUrl, "POST", invalid, body, { "x-return-tokens": "true" })
 
     if result.ok <> true then return result
     payload = result.data
 
-    if payload = invalid or payload.user = invalid or payload.user.token = invalid then
+    ' servers older than 2.26 only return the legacy user.token
+    token = ""
+    refreshToken = ""
+    if payload <> invalid and payload.user <> invalid then
+        token = Format.FirstNonEmpty([payload.user.accessToken, payload.user.token], "")
+        refreshToken = Format.SafeString(payload.user.refreshToken, "")
+    end if
+
+    if token = "" then
         return { ok: false, errorMessage: "The server response did not include a token." }
     end if
 
@@ -62,6 +72,8 @@ function login(request as object) as object
         ok: true
         action: "login"
         server: request.server
+        token: token
+        refreshToken: refreshToken
         payload: payload
     }
 
@@ -74,7 +86,7 @@ function authorize(request as object) as object
 
     authorizeUrl = request.server + "/api/authorize"
     m.log.write(authorizeUrl)
-    result = HttpClient.Request(authorizeUrl, "POST", request.token, "")
+    result = AuthorizedClient.Request(request.server, authorizeUrl, "POST", request.token, "")
 
     if result.ok <> true then return result
 
@@ -82,7 +94,6 @@ function authorize(request as object) as object
         ok: true
         action: "authorize"
         server: request.server
-        token: request.token
         payload: result.data
     }
 
@@ -95,7 +106,9 @@ function logout(request as object) as object
 
     logoutUrl = request.server + "/logout"
     m.log.write(logoutUrl)
-    result = HttpClient.Request(logoutUrl, "POST", request.token, "")
+    headers = invalid
+    if request.refreshToken <> invalid and request.refreshToken <> "" then headers = { "x-refresh-token": request.refreshToken }
+    result = HttpClient.Request(logoutUrl, "POST", request.token, "", headers)
 
     if result.ok <> true and result.status <> 401 then return result
     return { ok: true, action: "logout" }

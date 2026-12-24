@@ -1,4 +1,4 @@
-import "pkg:/source/HttpClient.bs"
+import "pkg:/source/AuthorizedClient.bs"
 import "pkg:/source/Logger.bs"
 import "pkg:/source/mappers/LibraryMapper.bs"
 
@@ -36,7 +36,7 @@ function fetchLibraries(request as object) as object
     librariesUrl = request.server + "/api/libraries"
     m.log.write(librariesUrl)
 
-    result = HttpClient.Request(librariesUrl, "GET", request.token, invalid)
+    result = AuthorizedClient.Request(request.server, librariesUrl, "GET", request.token, invalid)
     if result.ok <> true then return result
 
     return {
