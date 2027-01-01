@@ -29,13 +29,8 @@
     <PlaybackControls id="playbackControls" translation="[700,700]" />
 
     <!-- video player -->
-    <!-- note: useing video player instead of audio player because video player supports suspending the screen saver -->
-    <Video
-      id="audioPlayer"
-      visible="false"
-      enableUI="false"
-      enableTrickPlay="true"
-      disableScreenSaver="false" />
+    <!-- Use the dedicated audio node for reliable audiobook seeking. -->
+    <Audio id="audioPlayer" />
 
     <!-- dialog for displaying a chapter list for view/selection -->
     <ChapterListDialog id="chapterList" visible="false" />
