@@ -580,7 +580,7 @@ sub handleStartPlaybackResponse(response as dynamic)
     m.playbackContext.session = response.playbackSession
     m.playbackContext.sessionId = response.playbackSessionId
     m.recovery.isHlsTranscode = response.isHlsTranscode = true
-    m.timeline.currentTimeSeconds = getStartPlaybackCurrentTime()
+    m.timeline.currentTimeSeconds = getStartPlaybackCurrentTime(response)
     if m.recovery.isHlsTranscode = true then logPlayer("HLS stream global start offset=0")
     m.timeline.totalDurationSeconds = getStartPlaybackDuration(response)
     updateTotalDuration()
@@ -591,7 +591,7 @@ end sub
 '-------------------------------------------------------------------------------
 ' getStartPlaybackCurrentTime
 '-------------------------------------------------------------------------------
-function getStartPlaybackCurrentTime() as integer
+function getStartPlaybackCurrentTime(response as dynamic) as integer
 
     logPlayerVerbose("getStartPlaybackCurrentTime")
 
@@ -599,6 +599,10 @@ function getStartPlaybackCurrentTime() as integer
         return clampStartPlaybackTime(m.playbackContext.startTimeOverrideSeconds)
     end if
 
+    ' The actual playback session is authoritative; cached progress may be stale.
+    if response <> invalid and response.playbackSession <> invalid then
+        if response.playbackSession.currentTime <> invalid then return clampStartPlaybackTime(response.playbackSession.currentTime)
+    end if
     return m.timeline.requestedStartPositionSeconds
 end function
 
@@ -734,7 +738,9 @@ sub playCurrentTrack(playWhenReady = true as boolean)
     updateAudioBadges(track)
 
     seekPosition = getInitialTrackSeekPosition()
+    ' Apply the seek once the media engine starts.
     m.timeline.pendingSeekSeconds = invalid
+    if seekPosition > 0 then m.timeline.pendingSeekSeconds = seekPosition
     if m.recovery.isHlsTranscode then
         if seekPosition > 0 then
             m.recovery.startupSeekTargetSeconds = seekPosition
@@ -772,8 +778,8 @@ function buildTrackContentNode(track as object, seekPosition as integer) as obje
     node.title = Format.SafeString(track.title, "Audiobook")
     node.streamFormat = PlaybackTrackTime.GetStreamFormat(track.mimeType, track.url)
     node.contentType = "audio"
-    if seekPosition > 0 then node.PlayStart = seekPosition
-    logPlayer("track index=" + m.timeline.currentTrackIndex.ToStr() + " format=" + Format.SafeString(node.streamFormat) + " url=" + Format.SafeString(node.url))
+    node.length = PlaybackTrackTime.GetTrackDurationSeconds(track)
+    logPlayer("track index=" + m.timeline.currentTrackIndex.ToStr() + " format=" + Format.SafeString(node.streamFormat))
     return node
 
 end function
@@ -1056,8 +1062,11 @@ sub applyPendingInitialSeek()
 
     seekPosition = Number.ToInteger(m.timeline.pendingSeekSeconds)
     m.timeline.pendingSeekSeconds = invalid
-    PlayerAudio_Seek(seekPosition)
-    logPlayer("applied pending seek=" + seekPosition.ToStr() + " state=" + PlayerAudio_GetState())
+    actualPosition = PlayerAudio_GetPosition()
+    if Abs(actualPosition - seekPosition) > 2 then
+        PlayerAudio_Seek(seekPosition)
+        logPlayer("applied pending seek=" + seekPosition.ToStr() + " from=" + actualPosition.ToStr())
+    end if
 end sub
 
 '-------------------------------------------------------------------------------
@@ -1109,7 +1118,7 @@ sub logPlaybackError(message as string)
         errorText = errorText + " state=" + PlayerAudio_GetState()
         errorText = errorText + " errorCode=" + Format.SafeString(m.playbackRefs.audioPlayer.errorCode, "invalid")
         errorText = errorText + " errorMsg=" + Format.SafeString(m.playbackRefs.audioPlayer.errorMsg, "invalid")
-        errorText = errorText + " errorStr=" + Format.SafeString(m.playbackRefs.audioPlayer.errorStr, "invalid")
+        if m.playbackRefs.audioPlayer.hasField("errorStr") then errorText = errorText + " errorStr=" + Format.SafeString(m.playbackRefs.audioPlayer.errorStr, "invalid")
     end if
 
     m.log.error(errorText)
@@ -1247,6 +1256,11 @@ function buildPlaybackSessionRequest(action as string, currentTimeOverride = inv
     logPlayerVerbose("buildPlaybackSessionRequest")
 
     if hasPlaybackSessionRequestContext() <> true then return invalid
+    ' Do not save an unconfirmed seek as listening progress.
+    if m.timeline.pendingSeekSeconds <> invalid or m.playbackSync.visualTargetSeconds <> invalid then
+        if action <> "closePlaybackSession" then return invalid
+        return { action: action, server: m.playbackContext.server, token: m.playbackContext.token, sessionId: m.playbackContext.sessionId }
+    end if
 
     currentTime = getPlaybackCurrentTimeSeconds()
     if currentTimeOverride <> invalid then currentTime = Number.ToInteger(currentTimeOverride)

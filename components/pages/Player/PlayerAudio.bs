@@ -56,7 +56,9 @@ end sub
 ' PlayerAudio_SetScreenSaverDisabled
 '-------------------------------------------------------------------------------
 sub PlayerAudio_SetScreenSaverDisabled(disabled as boolean)
-    if m.playbackRefs.audioPlayer <> invalid then m.playbackRefs.audioPlayer.disableScreenSaver = disabled
+    if m.playbackRefs.audioPlayer <> invalid then
+        if m.playbackRefs.audioPlayer.hasField("disableScreenSaver") then m.playbackRefs.audioPlayer.disableScreenSaver = disabled
+    end if
 end sub
 
 '-------------------------------------------------------------------------------
